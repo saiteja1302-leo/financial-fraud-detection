@@ -1,0 +1,25 @@
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+
+# Raw and generated data
+data/paysim.csv
+
+# Keep project directories
+!data/.gitkeep
+!notebooks/.gitkeep
+.agents/

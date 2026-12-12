@@ -1,0 +1,6 @@
+model,pr_auc,roc_auc,precision,recall,caught,missed,false_alarms,threshold
+LogReg (full),0.9985,0.9999,1.0,0.8188,1310,290,0,0.9884
+XGBoost (full),0.9996,1.0,1.0,0.9612,1538,62,0,0.5498
+LogReg (realtime),0.9215,0.9954,0.7384,0.905,1448,152,513,0.9048
+XGBoost (realtime),0.9953,0.9998,0.9841,0.89,1424,176,23,0.9927
+IsolationForest (full),0.148,0.7911,0.0523,0.8925,1428,172,25864,0.4429
