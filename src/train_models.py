@@ -295,9 +295,11 @@ plt.close()
 print("\nGenerating SHAP feature explanations...", flush=True)
 
 # Get the threshold selected using validation data
-threshold = res.loc[
-    res["model"] == "XGBoost (full)", "threshold"
-].iloc[0]
+# Use the exact (unrounded) threshold from `results`; `res` is rounded to 4
+# decimals, which shifted the cutoff inside a cluster of near-identical scores.
+threshold = next(
+    r["threshold"] for r in results if r["model"] == "XGBoost (full)"
+)
 
 # Calculate fraud probabilities
 scores = models["full"].predict_proba(test[FULL])[:, 1]
@@ -326,20 +328,18 @@ if len(flagged) > 0:
     # Last column is the bias term, not a feature
     feature_contributions = contributions[:, :-1]
 
-    # Identify the top 3 contributing features per transaction
-    def get_top_factors(row):
-        indexes = np.argsort(np.abs(row))[-3:][::-1]
-
-        factors = []
-        for index in indexes:
-            factors.append(
-                f"{FULL[index]} ({row[index]:+.4f})"
-            )
-
-        return "; ".join(factors)
+    # Top 3 features pushing each transaction TOWARD fraud (positive SHAP only)
+    def get_top_factors(values, contribs, k=3):
+        parts = [
+            f"{FULL[i]}={values[i]:g} ({contribs[i]:+.2f})"
+            for i in np.argsort(-contribs)[:k]
+            if contribs[i] > 0
+        ]
+        return "; ".join(parts)
 
     flagged["top_factors"] = [
-        get_top_factors(row) for row in feature_contributions
+        get_top_factors(values, row)
+        for values, row in zip(flagged[FULL].values, feature_contributions)
     ]
 else:
     flagged["top_factors"] = pd.Series(dtype=str)

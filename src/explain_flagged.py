@@ -11,6 +11,7 @@ SHAP factors). It is told to use ONLY those facts, and it is never shown the
 true fraud label.
 """
 import os
+import re
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -30,13 +31,16 @@ SYSTEM_PROMPT = (
     "two plain-English sentences explaining why this transaction was flagged as "
     "suspicious. Mention the amount and the strongest factors. Do not invent any "
     "details such as names, places, motives or events that are not in the facts. "
-    "Do not say the transaction is definitely fraud; say it was flagged."
+    "Do not say the transaction is definitely fraud; say it was flagged. "
+    "Never describe a factor whose value is 0 as a mismatch or discrepancy."
 )
 
 GLOSSARY = {
     "orig_drained": "the sender's account was emptied to zero by this transaction",
     "dest_zero_balance": "the receiver's balance was zero before and after the transaction",
-    "error_balance_orig": "mismatch between the sender's balance change and the amount sent",
+    "error_balance_orig": "difference between the sender's balance change and the amount sent; "
+                          "0 means the balance change matched the amount exactly (in this dataset "
+                          "a value of 0 is more typical of fraud than of normal transactions)",
     "error_balance_dest": "amount that did not show up in the receiver's balance "
                           "(a large number means the money did not arrive as expected)",
     "amount_ratio": "amount as a fraction of the sender's balance before the transaction",
@@ -62,13 +66,14 @@ def facts_for(row):
         f"Hour of day: {int(row['hour_of_day'])}",
         f"Sender balance before -> after: {row['old_balance_org']:,.2f} -> {row['new_balance_org']:,.2f}",
         f"Receiver balance before -> after: {row['old_balance_dest']:,.2f} -> {row['new_balance_dest']:,.2f}",
+        f"Sender balance discrepancy (error_balance_orig): {row['error_balance_orig']:,.2f}",
         f"Sender account emptied: {'yes' if row['orig_drained'] == 1 else 'no'}",
         f"Receiver balance stayed at zero: {'yes' if row['dest_zero_balance'] == 1 else 'no'}",
         f"Earlier transactions received by this receiver: {int(row['dest_tx_count_prev'])}",
         f"Model risk score (0-1): {row['score']:.2f}",
-        f"Top factors from the model (feature=value (push toward fraud)): {row['top_factors']}",
+        f"Top factors pushing toward fraud (feature=value (strength)): {row['top_factors']}",
     ]
-    used = [f for f in GLOSSARY if f in str(row["top_factors"])]
+    used = [f for f in GLOSSARY if re.search(rf"\b{f}\b", str(row["top_factors"]))]
     if used:
         lines.append("Factor meanings: " + "; ".join(f"{f} = {GLOSSARY[f]}" for f in used))
     return "\n".join(lines)
@@ -146,3 +151,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

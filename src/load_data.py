@@ -3,7 +3,13 @@ import os
 import time
 import pandas as pd
 from sqlalchemy import text
-from src.db import get_engine
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from src.db import get_engine  # noqa: E402
 
 CSV_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "paysim.csv")
 CHUNK_SIZE = 20000
@@ -61,4 +67,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main();
+    main()
+
