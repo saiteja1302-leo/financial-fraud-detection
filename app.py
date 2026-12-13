@@ -161,7 +161,7 @@ page = st.sidebar.radio(
         "Model Performance",
         "Fraud Analytics",
         "Transaction Explorer",
-        "AI Explanations"
+        "Explanations"
     ]
 )
 
@@ -222,23 +222,30 @@ if page == "Overview":
     c1, c2, c3, c4 = st.columns(4)
 
     c1.metric(
-        "Flagged Transactions",
+        "Flagged Transactions (full model)",
         f"{total_flagged:,}"
     )
 
     c2.metric(
-        "Full Model Precision",
-        format_percentage(full_precision)
+        "Realtime Model Precision",
+        format_percentage(realtime_precision)
     )
 
     c3.metric(
-        "Full Model Recall",
-        format_percentage(full_recall)
+        "Realtime Model Recall",
+        format_percentage(realtime_recall)
     )
 
     c4.metric(
-        "Full Model PR-AUC",
-        f"{full_pr_auc:.4f}"
+        "Realtime Model PR-AUC",
+        f"{realtime_pr_auc:.4f}"
+    )
+
+    st.caption(
+        f"Full model (uses post-transaction balances, so optimistic): "
+        f"precision {format_percentage(full_precision)}, "
+        f"recall {format_percentage(full_recall)}, PR-AUC {full_pr_auc:.4f}. "
+        "Test set: 43,550 transactions at 3.67% fraud, higher than the overall rate."
     )
 
     st.divider()
@@ -452,7 +459,7 @@ elif page == "Fraud Analytics":
 
     # Risk score distribution and diagnostics
     if "score" in flagged.columns:
-        st.subheader("Fraud Risk Score Distribution")
+        st.subheader("Model Score Distribution")
         scores = clean_numeric(flagged["score"]).dropna()
 
         if not scores.empty:
@@ -472,46 +479,17 @@ elif page == "Fraud Analytics":
             fig = px.histogram(
                 x=scores,
                 nbins=30,
-                title="Distribution of Model Risk Scores",
-                labels={"x": "Fraud Probability", "y": "Transactions"}
+                title="Distribution of Model Scores (flagged transactions)",
+                labels={"x": "Model score", "y": "Transactions"}
             )
             fig.update_layout(template="plotly_dark", height=400)
             st.plotly_chart(fig, use_container_width=True, key="fraud_type_chart")
 
-            st.subheader("Risk Classification")
-            risk_data = pd.DataFrame({
-                "Risk": scores.apply(risk_category)
-            })
-            risk_counts = (
-                risk_data["Risk"]
-                .value_counts()
-                .reindex(
-                    ["Critical", "High", "Medium", "Low"],
-                    fill_value=0
-                )
-                .rename_axis("Risk Category")
-                .reset_index(name="Transactions")
+            st.caption(
+                "Scores are model outputs, not calibrated probabilities (the model is trained "
+                "with class weighting). Flagged transactions cluster just above the decision "
+                "threshold, so risk tiers are not shown."
             )
-
-            st.dataframe(
-                risk_counts,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            nonzero_risks = risk_counts[
-                risk_counts["Transactions"] > 0
-            ]
-            if not nonzero_risks.empty:
-                fig = px.pie(
-                    nonzero_risks,
-                    names="Risk Category",
-                    values="Transactions",
-                    hole=0.5,
-                    title="Flagged Transaction Risk Distribution"
-                )
-                fig.update_layout(template="plotly_dark", height=400)
-                st.plotly_chart(fig, use_container_width=True, key="transaction_amount_chart")
         else:
             st.warning("No valid risk scores found.")
     else:
@@ -543,90 +521,6 @@ elif page == "Fraud Analytics":
         "Analytics describe transactions flagged by the model, "
         "not necessarily confirmed fraudulent transactions."
     )
-
-
-# ============================================================
-# PAGE 4: TRANSACTION EXPLORER
-# ============================================================
-
-    if "score" in flagged.columns:
-
-        st.subheader("Fraud Risk Score Distribution")
-
-        scores = clean_numeric(flagged["score"]).dropna()
-
-        if not scores.empty:
-
-            # Diagnose the underlying scores
-            st.write("### Risk Score Diagnostics")
-
-            c1, c2, c3, c4 = st.columns(4)
-
-            c1.metric("Transactions", f"{len(scores):,}")
-            c2.metric("Unique Scores", f"{scores.nunique():,}")
-            c3.metric("Minimum Score", f"{scores.min():.6f}")
-            c4.metric("Maximum Score", f"{scores.max():.6f}")
-
-            st.write("Score Statistics")
-            st.dataframe(scores.describe().to_frame("Value"))
-
-            # Distribution chart
-            fig = px.histogram(
-                x=scores,
-                nbins=30,
-                title="Distribution of Model Risk Scores",
-                labels={
-                    "x": "Fraud Probability",
-                    "y": "Transactions"
-                }
-            )
-
-            fig.update_layout(
-                template="plotly_dark",
-                height=400
-            )
-
-            st.plotly_chart(fig, use_container_width=True, key="fraud_risk_classification_chart")
-
-            # Risk classification
-            st.subheader("Risk Classification")
-
-            risk_data = pd.DataFrame({
-                "Risk": scores.apply(risk_category)
-            })
-
-            risk_counts = (
-                risk_data["Risk"]
-                .value_counts()
-                .reindex(
-                    ["Critical", "High", "Medium", "Low"],
-                    fill_value=0
-                )
-                .rename_axis("Risk Category")
-                .reset_index(name="Transactions")
-            )
-
-            st.dataframe(
-                risk_counts,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            fig = px.pie(
-                risk_counts[risk_counts["Transactions"] > 0],
-                names="Risk Category",
-                values="Transactions",
-                hole=0.5,
-                title="Flagged Transaction Risk Distribution"
-            )
-
-            fig.update_layout(
-                template="plotly_dark",
-                height=400
-            )
-
-            st.plotly_chart(fig, use_container_width=True, key="fraud_transaction_type_chart")
-
 
 
 # ============================================================
@@ -676,7 +570,7 @@ elif page == "Transaction Explorer":
         if not scores.empty:
 
             min_score = st.slider(
-                "Minimum Fraud Risk Score",
+                "Minimum model score",
                 min_value=0.0,
                 max_value=1.0,
                 value=0.0,
@@ -727,12 +621,8 @@ elif page == "Transaction Explorer":
             score = float(transaction["score"])
 
             st.metric(
-                "Fraud Risk Score",
-                format_percentage(score)
-            )
-
-            st.write(
-                f"Risk Category: **{risk_category(score)}**"
+                "Model Score",
+                f"{score:.4f}"
             )
 
         st.json(transaction.to_dict())
@@ -749,9 +639,9 @@ elif page == "Transaction Explorer":
 # PAGE 5: AI EXPLANATIONS
 # ============================================================
 
-elif page == "AI Explanations":
+elif page == "Explanations":
 
-    st.title("🧠 AI-Powered Fraud Explanations")
+    st.title("🧠 Plain-English Fraud Explanations")
 
     st.caption(
         "Understand which transaction features influenced "
@@ -800,13 +690,14 @@ elif page == "AI Explanations":
                 c1, c2 = st.columns(2)
 
                 c1.metric(
-                    "Fraud Probability",
-                    format_percentage(score)
+                    "Model Score",
+                    f"{score:.4f}"
                 )
 
                 c2.metric(
-                    "Risk Category",
-                    risk_category(score)
+                    "Explanation Source",
+                    str(explanation["source"]).title()
+                    if "source" in explanation.index else "N/A"
                 )
 
             st.divider()
@@ -815,13 +706,29 @@ elif page == "AI Explanations":
 
             st.subheader("Top Contributing Features")
 
+            factors_text = None
+
+            if "top_factors" in flagged.columns and "tx_id" in flagged.columns:
+                match = flagged[flagged["tx_id"].astype(str) == selected_id]
+
+                if not match.empty:
+                    factors_text = str(match.iloc[0]["top_factors"])
+
             factor_columns = [
                 col for col in explanations.columns
                 if "factor" in col.lower()
                 or "shap" in col.lower()
             ]
 
-            if factor_columns:
+            if factors_text:
+
+                st.write(factors_text)
+                st.caption(
+                    "Features pushing this transaction toward fraud, "
+                    "shown as feature=value (SHAP strength)."
+                )
+
+            elif factor_columns:
 
                 for column in factor_columns:
 
@@ -873,4 +780,3 @@ st.caption(
     "Fraud Detection Intelligence | "
     "XGBoost + Machine Learning + SHAP + MySQL"
 )
-
