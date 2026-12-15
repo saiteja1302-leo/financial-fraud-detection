@@ -1,0 +1,12 @@
+
+numpy==2.2.6
+pandas==2.3.3
+scikit-learn==1.7.2
+xgboost==3.2.0
+matplotlib==3.10.9
+shap==0.49.1
+streamlit==1.65.0
+plotly==7.2.0
+SQLAlchemy==2.0.59
+PyMySQL==1.2.4
+python-dotenv==1.2.4
