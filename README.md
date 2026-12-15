@@ -22,7 +22,7 @@ src/         Python code: database connection, data loader, training, explanatio
    ```
    python3 -m venv venv
    source venv/bin/activate
-   pip install -r requirements.txt
+   pip install -r requirements-full.txt
    ```
 3. Copy `.env.example` to `.env` and fill in your MySQL password (the API key is optional).
 4. Download PaySim from Kaggle ("Synthetic Financial Datasets For Fraud Detection"),
